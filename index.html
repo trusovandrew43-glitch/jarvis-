@@ -1,1 +1,159 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>J.A.R.V.I.S.</title>
+    <style>
+        body {
+            background-color: #050a14;
+            color: #00f0ff;
+            font-family: 'Segoe UI', Roboto, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: space-between;
+            height: 100vh;
+            margin: 0;
+            padding: 20px;
+            box-sizing: border-box;
+            text-align: center;
+        }
+        .top-bar { width: 100%; display: flex; justify-content: flex-end; }
+        .api-btn {
+            background: rgba(0, 240, 255, 0.1);
+            border: 1px solid #00f0ff;
+            color: #00f0ff;
+            padding: 8px 14px;
+            border-radius: 20px;
+            font-size: 13px;
+        }
+        .reactor {
+            width: 190px;
+            height: 190px;
+            border-radius: 50%;
+            border: 4px solid #00f0ff;
+            box-shadow: 0 0 35px #00f0ff, inset 0 0 35px #00f0ff;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 22px;
+            font-weight: bold;
+            letter-spacing: 2px;
+            transition: all 0.3s ease;
+            user-select: none;
+        }
+        .reactor.listening {
+            background-color: rgba(0, 240, 255, 0.25);
+            box-shadow: 0 0 70px #00f0ff, inset 0 0 50px #00f0ff;
+            transform: scale(1.08);
+        }
+        #status { margin-top: 20px; font-size: 18px; }
+        #log { margin-top: 10px; font-size: 15px; color: #8be9fd; max-width: 90%; min-height: 40px; }
+        .input-box { width: 100%; display: flex; gap: 8px; }
+        input {
+            flex: 1;
+            background: #0a1526;
+            border: 1px solid #00f0ff;
+            color: #fff;
+            padding: 12px;
+            border-radius: 25px;
+            outline: none;
+        }
+        .send-btn {
+            background: #00f0ff;
+            color: #050a14;
+            border: none;
+            padding: 0 18px;
+            border-radius: 25px;
+            font-weight: bold;
+        }
+    </style>
+</head>
+<body>
+    <div class="top-bar"><button class="api-btn" onclick="setKey()">⚙️ API ИИ</button></div>
+    <div>
+        <div class="reactor" id="reactorBtn">J.A.R.V.I.S.</div>
+        <div id="status">Нажмите на реактор, сэр</div>
+        <div id="log"></div>
+    </div>
+    <div class="input-box">
+        <input type="text" id="textInput" placeholder="Или напишите команду...">
+        <button class="send-btn" onclick="sendText()">➤</button>
+    </div>
+    <script>
+        const btn = document.getElementById('reactorBtn');
+        const statusText = document.getElementById('status');
+        const logText = document.getElementById('log');
+        let apiKey = localStorage.getItem('jarvis_key') || '';
+
+        function setKey() {
+            const k = prompt('Введите API-ключ OpenAI или OpenRouter:', apiKey);
+            if (k !== null) { apiKey = k.trim(); localStorage.setItem('jarvis_key', apiKey); }
+        }
+
+        function speak(text) {
+            window.speechSynthesis.cancel();
+            logText.innerText = text;
+            const u = new SpeechSynthesisUtterance(text);
+            u.lang = 'ru-RU'; u.pitch = 0.85; u.rate = 1.05;
+            window.speechSynthesis.speak(u);
+        }
+
+        const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+        const rec = SR ? new SR() : null;
+        if (rec) {
+            rec.lang = 'ru-RU';
+            rec.onresult = (e) => {
+                const cmd = e.results[0][0].transcript;
+                statusText.innerText = 'Вы: ' + cmd;
+                handleCmd(cmd);
+            };
+            rec.onerror = (e) => { statusText.innerText = 'Ошибка микрофона: ' + e.error; };
+            rec.onend = () => { btn.classList.remove('listening'); };
+        }
+
+        btn.onclick = () => {
+            if (!rec) return speak('Браузер не поддерживает голос, используйте ввод снизу.');
+            try { rec.start(); btn.classList.add('listening'); statusText.innerText = 'Слушаю вас, сэр...'; } catch(e) {}
+        };
+
+        function sendText() {
+            const inp = document.getElementById('textInput');
+            if (!inp.value.trim()) return;
+            handleCmd(inp.value.trim());
+            inp.value = '';
+        }
+
+        async function handleCmd(raw) {
+            const cmd = raw.toLowerCase();
+            if (cmd.includes('привет') || cmd.includes('джарвис')) return speak('К вашим услугам, сэр. Все системы в норме.');
+            if (cmd.includes('время') || cmd.includes('час')) {
+                const d = new Date();
+                return speak(`Сейчас ${d.getHours()}:${String(d.getMinutes()).padStart(2,'0')}, сэр.`);
+            }
+            if (cmd.includes('ютуб')) { speak('Запускаю YouTube.'); return window.open('https://youtube.com', '_blank'); }
+            if (cmd.includes('найди')) {
+                const q = cmd.replace('найди', '').trim();
+                speak('Ищу: ' + q);
+                return window.open('https://google.com' + encodeURIComponent(q), '_blank');
+            }
+            if (!apiKey) return speak('Команда не распознана. Чтобы общаться на любые темы, добавьте ключ в меню API ИИ.');
+            statusText.innerText = 'Думаю...';
+            try {
+                const res = await fetch('https://openai.com', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + apiKey },
+                    body: JSON.stringify({
+                        model: 'gpt-4o-mini',
+                        messages: [{ role: 'system', content: 'Ты Джарвис, ИИ Тони Старка. Отвечай кратко (1-2 предложения), вежливо, обращаясь сэр.' }, { role: 'user', content: raw }]
+                    })
+                });
+                const data = await res.json();
+                speak(data.choices[0].message.content);
+            } catch (e) { speak('Ошибка связи с ИИ, проверьте ключ.'); }
+        }
+    </script>
+</body>
+</html>
 
